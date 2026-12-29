@@ -104,7 +104,12 @@ export function App() {
   const [filterCounts, setFilterCounts] = useState<FilterCounts | null>(null);
   const [query, setQuery] = useState("");
   const [visibleListLimit, setVisibleListLimit] = useState(LIST_PAGE_SIZE);
-  const [isSidebarOpen, setSidebarOpen] = useState(true);
+  const [isSidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth > 1024 : true
+  );
+  const [isDetailsOpen, setDetailsOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth > 1100 : true
+  );
   const [showOrbit, setShowOrbit] = useState(true);
   const [showAllSatellites, setShowAllSatellites] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -411,6 +416,8 @@ export function App() {
       })
     );
     setSelected(satellite);
+    setDetailsOpen(true);
+    setSidebarOpen(false);
     setFocusCount((value) => value + 1);
     setActivePage("track");
   };
@@ -517,10 +524,16 @@ export function App() {
     setShowAllSatellites(true);
     setResetCount((value) => value + 1);
   };
-  const handleSelectSatellite = setSelected;
+  const handleSelectSatellite = (satellite: Satellite | null) => {
+    setSelected(satellite);
+    if (satellite && typeof window !== "undefined" && window.innerWidth <= 1100) {
+      setDetailsOpen(true);
+      setSidebarOpen(false);
+    }
+  };
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter" && filteredSatellites.length > 0) {
-      setSelected(filteredSatellites[0]);
+      handleSelectSatellite(filteredSatellites[0]);
     }
   };
 
@@ -577,15 +590,65 @@ export function App() {
         )}
 
         {activePage === "track" ? (
-          <button className="icon-button" type="button" onClick={() => setSidebarOpen((value) => !value)}>
-            <Menu size={18} />
-            Filters
-          </button>
+          <div className="topbar-actions">
+            <button
+              className={isSidebarOpen ? "icon-button active-toggle" : "icon-button"}
+              type="button"
+              onClick={() => {
+                setSidebarOpen((value) => {
+                  const next = !value;
+                  if (next && window.innerWidth <= 1024) setDetailsOpen(false);
+                  return next;
+                });
+              }}
+            >
+              <Menu size={18} />
+              <span>Filters</span>
+            </button>
+            <button
+              className={isDetailsOpen ? "icon-button details-toggle active-toggle" : "icon-button details-toggle"}
+              type="button"
+              onClick={() => {
+                setDetailsOpen((value) => {
+                  const next = !value;
+                  if (next && window.innerWidth <= 1024) setSidebarOpen(false);
+                  return next;
+                });
+              }}
+            >
+              <Activity size={18} />
+              <span>{selected ? "Details" : "List"}</span>
+            </button>
+          </div>
         ) : null}
       </header>
 
-      <section className={activePage === "track" ? "dashboard" : "dashboard hidden-page"}>
+      <section
+        className={[
+          activePage === "track" ? "dashboard" : "dashboard hidden-page",
+          isSidebarOpen ? "" : "sidebar-closed"
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {(isSidebarOpen || isDetailsOpen) ? (
+          <button
+            type="button"
+            className="drawer-backdrop"
+            aria-label="Close side panel"
+            onClick={() => {
+              setSidebarOpen(false);
+              setDetailsOpen(false);
+            }}
+          />
+        ) : null}
         <aside className={isSidebarOpen ? "sidebar" : "sidebar collapsed"}>
+          <div className="mobile-drawer-bar">
+            <span>Filters</span>
+            <button type="button" onClick={() => setSidebarOpen(false)} aria-label="Close filters">
+              <X size={16} />
+            </button>
+          </div>
           <div className="sidebar-filter-header">
             <div className="panel-heading compact">
               <Orbit size={17} />
@@ -743,7 +806,13 @@ export function App() {
           ) : null}
         </section>
 
-        <aside className="details-panel">
+        <aside className={isDetailsOpen ? "details-panel" : "details-panel collapsed"}>
+          <div className="mobile-drawer-bar">
+            <span>{selected ? "Object Details" : "Satellites"}</span>
+            <button type="button" onClick={() => setDetailsOpen(false)} aria-label="Close panel">
+              <X size={16} />
+            </button>
+          </div>
           {selected ? (
             <div className="details-view">
               <button
