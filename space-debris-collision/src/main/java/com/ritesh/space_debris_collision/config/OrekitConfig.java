@@ -31,7 +31,17 @@ public class OrekitConfig {
     }
 
     private File resolveOrekitDataDirectory() throws URISyntaxException {
+        String envPath = System.getenv("OREKIT_DATA_PATH");
+        if (envPath != null && !envPath.isBlank()) {
+            Path configured = Path.of(envPath.trim());
+            if (Files.isDirectory(configured)) {
+                return configured.toFile();
+            }
+        }
+
         Path[] candidates = {
+                Path.of("orekit-data-main"),
+                Path.of("/app", "orekit-data-main"),
                 Path.of("src", "main", "resources", "orekit-data-main"),
                 Path.of("space-debris-collision", "src", "main", "resources", "orekit-data-main")
         };

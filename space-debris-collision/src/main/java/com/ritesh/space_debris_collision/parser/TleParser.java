@@ -14,17 +14,27 @@ public class TleParser {
     public List<Satellite> parse(String tleData, String group) {
 
         List<Satellite> satellites = new ArrayList<>();
+        if (tleData == null || tleData.isBlank()) {
+            return satellites;
+        }
 
-        String[] lines = tleData.split("\\r?\\n");
+        List<String> lines = new ArrayList<>();
+        for (String rawLine : tleData.split("\\r?\\n")) {
+            String trimmed = rawLine.trim();
+            if (!trimmed.isEmpty()) {
+                lines.add(trimmed);
+            }
+        }
 
-        for (int i = 0; i < lines.length; i += 3) {
+        for (int i = 0; i + 2 < lines.size(); i += 3) {
 
-            if (i + 2 >= lines.length)
-                break;
+            String name = lines.get(i);
+            String line1 = lines.get(i + 1);
+            String line2 = lines.get(i + 2);
 
-            String name = lines[i].trim();
-            String line1 = lines[i + 1].trim();
-            String line2 = lines[i + 2].trim();
+            if (!line1.startsWith("1 ") || !line2.startsWith("2 ") || line1.length() < 7) {
+                continue;
+            }
 
             Long noradId = Long.parseLong(
                     line1.substring(2, 7).trim()
@@ -37,7 +47,7 @@ public class TleParser {
             satellite.setGroupName(group);
             satellite.setTleLine1(line1);
             satellite.setTleLine2(line2);
-            satellite.setNoradAndGroup(String.valueOf(noradId)+group);
+            satellite.setNoradAndGroup(String.valueOf(noradId) + group);
 
             satellites.add(satellite);
         }

@@ -1,6 +1,7 @@
 package com.ritesh.space_debris_collision.service;
 
 import com.ritesh.space_debris_collision.dto.OrbitPointDTO;
+import com.ritesh.space_debris_collision.dto.OverheadSatelliteDTO;
 import com.ritesh.space_debris_collision.dto.SatellitePositionDTO;
 import com.ritesh.space_debris_collision.entity.Satellite;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -23,11 +24,14 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
 @Service
 public class OrbitPropagationService {
+
+    private static final double EARTH_MEAN_RADIUS_KM = 6371.0088;
 
     private static final Logger log =
             LoggerFactory.getLogger(OrbitPropagationService.class);
@@ -183,5 +187,133 @@ public class OrbitPropagationService {
         }
 
         return path;
+    }
+
+    public List<SatellitePositionDTO> getPositionsBatch(List<Satellite> satellites) {
+        if (satellites == null || satellites.isEmpty()) {
+            return List.of();
+        }
+
+        AbsoluteDate now = new AbsoluteDate(new Date(), TimeScalesFactory.getUTC());
+        Frame temeFrame = FramesFactory.getTEME();
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = new OneAxisEllipsoid(
+                Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                Constants.WGS84_EARTH_FLATTENING,
+                earthFrame
+        );
+
+        List<SatellitePositionDTO> results = new ArrayList<>(satellites.size());
+        for (Satellite satellite : satellites) {
+            try {
+                TLE tle = new TLE(satellite.getTleLine1(), satellite.getTleLine2());
+                TLEPropagator propagator = TLEPropagator.selectExtrapolator(tle);
+                SpacecraftState state = propagator.propagate(now);
+                Vector3D position = state.getPVCoordinates().getPosition();
+                GeodeticPoint point = earth.transform(position, temeFrame, now);
+
+                results.add(new SatellitePositionDTO(
+                        satellite.getNoradId(),
+                        satellite.getName(),
+                        FastMath.toDegrees(point.getLatitude()),
+                        FastMath.toDegrees(point.getLongitude()),
+                        point.getAltitude() / 1000.0,
+                        position.getX() / 1000.0,
+                        position.getY() / 1000.0,
+                        position.getZ() / 1000.0
+                ));
+            } catch (Exception ex) {
+                log.debug("Skipping NORAD {} in batch propagation: {}", satellite.getNoradId(), ex.getMessage());
+            }
+        }
+        return results;
+    }
+
+    public List<OverheadSatelliteDTO> getClosestSatellites(
+            List<Satellite> satellites,
+            double targetLat,
+            double targetLon,
+            int limit
+    ) {
+        if (satellites == null || satellites.isEmpty() || limit <= 0) {
+            return List.of();
+        }
+
+        Instant timestamp = Instant.now();
+        AbsoluteDate now = new AbsoluteDate(Date.from(timestamp), TimeScalesFactory.getUTC());
+        Frame temeFrame = FramesFactory.getTEME();
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = new OneAxisEllipsoid(
+                Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                Constants.WGS84_EARTH_FLATTENING,
+                earthFrame
+        );
+
+        List<OverheadSatelliteDTO> candidates = new ArrayList<>(satellites.size());
+        for (Satellite satellite : satellites) {
+            try {
+                TLE tle = new TLE(satellite.getTleLine1(), satellite.getTleLine2());
+                TLEPropagator propagator = TLEPropagator.selectExtrapolator(tle);
+                SpacecraftState state = propagator.propagate(now);
+                Vector3D position = state.getPVCoordinates().getPosition();
+                GeodeticPoint point = earth.transform(position, temeFrame, now);
+
+                double satLat = FastMath.toDegrees(point.getLatitude());
+                double satLon = FastMath.toDegrees(point.getLongitude());
+                double satAltKm = point.getAltitude() / 1000.0;
+
+                // Surface great-circle distance strictly using latitude and longitude (ignoring altitude/height).
+                double distanceKm = haversineDistanceKm(targetLat, targetLon, satLat, satLon);
+                double bearingDeg = initialBearingDeg(targetLat, targetLon, satLat, satLon);
+
+                candidates.add(new OverheadSatelliteDTO(
+                        satellite.getNoradAndGroup(),
+                        satellite.getNoradId(),
+                        satellite.getName(),
+                        satellite.getGroupName(),
+                        satellite.getTleLine1(),
+                        satellite.getTleLine2(),
+                        satLat,
+                        satLon,
+                        satAltKm,
+                        distanceKm,
+                        bearingDeg,
+                        timestamp
+                ));
+            } catch (Exception ex) {
+                log.debug("Skipping NORAD {} in overhead calculation: {}", satellite.getNoradId(), ex.getMessage());
+            }
+        }
+
+        candidates.sort(Comparator.comparingDouble(OverheadSatelliteDTO::getDistanceKm));
+        return candidates.size() > limit
+                ? new ArrayList<>(candidates.subList(0, limit))
+                : candidates;
+    }
+
+    private static double haversineDistanceKm(double lat1Deg, double lon1Deg, double lat2Deg, double lon2Deg) {
+        double lat1 = FastMath.toRadians(lat1Deg);
+        double lat2 = FastMath.toRadians(lat2Deg);
+        double dLat = FastMath.toRadians(lat2Deg - lat1Deg);
+        double dLon = FastMath.toRadians(lon2Deg - lon1Deg);
+
+        double sinHalfLat = FastMath.sin(dLat / 2.0);
+        double sinHalfLon = FastMath.sin(dLon / 2.0);
+        double a = sinHalfLat * sinHalfLat
+                + FastMath.cos(lat1) * FastMath.cos(lat2) * sinHalfLon * sinHalfLon;
+        double c = 2.0 * FastMath.atan2(FastMath.sqrt(a), FastMath.sqrt(Math.max(0.0, 1.0 - a)));
+        return EARTH_MEAN_RADIUS_KM * c;
+    }
+
+    private static double initialBearingDeg(double lat1Deg, double lon1Deg, double lat2Deg, double lon2Deg) {
+        double lat1 = FastMath.toRadians(lat1Deg);
+        double lat2 = FastMath.toRadians(lat2Deg);
+        double dLon = FastMath.toRadians(lon2Deg - lon1Deg);
+
+        double y = FastMath.sin(dLon) * FastMath.cos(lat2);
+        double x = FastMath.cos(lat1) * FastMath.sin(lat2)
+                - FastMath.sin(lat1) * FastMath.cos(lat2) * FastMath.cos(dLon);
+        double bearing = FastMath.toDegrees(FastMath.atan2(y, x));
+        return (bearing + 360.0) % 360.0;
     }
 }

@@ -1,0 +1,109 @@
+# =============================================================================
+# Space Trace — Project Requirements & Setup Checklist
+# =============================================================================
+# IMPORTANT: This repository is a Java (Spring Boot + Maven) + React/Vite
+# (Node.js + CesiumJS) full-stack application — NOT a Python project.
+# Do NOT run `pip install -r requirements.txt`.
+#
+# Use this file as the exact list of required runtimes, services, and packages,
+# along with the commands to install and run everything locally.
+# =============================================================================
+
+# --- 1. System Runtimes & Tools ---
+# Java JDK 17 or newer (pom.xml targets Java 17; tested with JDK 19)
+#   Download: https://adoptium.net/  (set JAVA_HOME to your JDK directory)
+#   Verify:   java -version
+#
+# Node.js 20+ (includes npm)
+#   Download: https://nodejs.org/
+#   Verify:   node -v && npm -v
+#
+# Docker Desktop (for local PostgreSQL 17 and Redis 7)
+#   Download: https://www.docker.com/products/docker-desktop/
+#   Verify:   docker --version && docker compose version
+#   (Alternative: install PostgreSQL 17 and Redis 7 directly on localhost.)
+#
+# Maven: NOT required globally — use the included wrapper:
+#   Windows:  space-debris-collision\mvnw.cmd
+#   macOS/Linux: ./space-debris-collision/mvnw
+
+# --- 2. Infrastructure Services (space-debris-collision/docker-compose.yml) ---
+# postgres:17  -> localhost:5433  (DB: space_debris, user: postgres, pass: postgres)
+# redis:7      -> localhost:6379  (Spring Cache: current-position 2s, orbit-paths 6h)
+#
+# Start services:
+#   cd space-debris-collision
+#   docker compose up -d
+
+# --- 3. Backend Dependencies (managed by Maven in space-debris-collision/pom.xml) ---
+# Spring Boot Parent:                    4.1.0
+# spring-boot-starter-actuator
+# spring-boot-starter-data-jpa
+# spring-boot-starter-data-redis
+# spring-boot-starter-validation
+# spring-boot-starter-webmvc
+# spring-boot-starter-webflux:           4.1.0
+# org.postgresql:postgresql              (runtime)
+# org.projectlombok:lombok               (optional / annotation processor)
+# org.orekit:orekit:                     13.1
+#
+# Orekit data (already bundled in repo):
+#   space-debris-collision/src/main/resources/orekit-data-main/
+#
+# Compile / resolve backend dependencies:
+#   cd space-debris-collision
+#   .\mvnw.cmd compile -DskipTests
+#
+# Run backend (http://localhost:8080):
+#   cd space-debris-collision
+#   .\mvnw.cmd spring-boot:run
+#
+# Optional environment variables for backend:
+#   DB_URL=jdbc:postgresql://localhost:5433/space_debris
+#   DB_USERNAME=postgres
+#   DB_PASSWORD=postgres
+#   SPRING_DATA_REDIS_HOST=localhost
+#   SPRING_DATA_REDIS_PORT=6379
+#   GROQ_API_KEY=<your-free-groq-api-key>   (https://console.groq.com/keys)
+#   GROQ_MODEL=llama-3.3-70b-versatile      (optional override)
+
+# --- 4. Frontend Dependencies (managed by npm in frontend/package.json) ---
+# @vitejs/plugin-react:                  ^5.0.0
+# cesium:                                ^1.132.0
+# lucide-react:                          ^0.468.0
+# react:                                 ^19.0.0
+# react-dom:                             ^19.0.0
+# vite:                                  ^6.0.0
+# vite-plugin-cesium:                    ^1.2.23
+#
+# Dev dependencies:
+# @types/react:                          ^19.0.0
+# @types/react-dom:                      ^19.0.0
+# autoprefixer:                          ^10.4.20
+# postcss:                               ^8.4.49
+# tailwindcss:                           ^3.4.17
+# typescript:                            ^5.7.2
+#
+# Install frontend dependencies:
+#   cd frontend
+#   npm install
+#
+# Build frontend (type-check + production bundle):
+#   cd frontend
+#   npm run build
+#
+# Run frontend dev server (http://localhost:5173, proxies /satellites -> :8080):
+#   cd frontend
+#   npm run dev -- --host 127.0.0.1
+
+# --- 5. External Network Requirements (first startup / data sync) ---
+# CelesTrak TLE feed:
+#   https://celestrak.org/NORAD/elements/gp.php?GROUP=<group>&FORMAT=tle
+#   (Only needed when PostgreSQL has <= 2000 distinct satellites on startup.)
+#
+# Cesium map imagery:
+#   Optionally set a Cesium Ion access token or public imagery provider if the
+#   default globe tiles do not load in your browser environment.
+
+# --- 6. One-Click Startup (Windows) ---
+#   .\start-all.ps1   (or double-click start-all.cmd)

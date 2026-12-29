@@ -1,5 +1,5 @@
 {
-  "name": "spaceshii-satellite-tracker",
+  "name": "space-trace",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@cesium/engine": "^17.0.0",
     "@vitejs/plugin-react": "^5.0.0",
     "cesium": "^1.132.0",
     "lucide-react": "^0.468.0",
